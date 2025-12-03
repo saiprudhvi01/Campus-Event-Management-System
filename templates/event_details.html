@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}{{ event.event_name }} - Event Details{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>{{ event.event_name }}</h2>
+        <a href="{{ url_for('club_dashboard') }}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left"></i> Back to Dashboard
+        </a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="card mb-4">
+        <div class="card-header">
+            <h4 class="mb-0">Event Information</h4>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <p><strong>Status:</strong> 
+                        <span class="badge bg-{{ status_class[event.status] }}">
+                            {{ event.status|title }}
+                        </span>
+                    </p>
+                    <p><strong>Venue:</strong> {{ event.venue }}</p>
+                    <p><strong>Credits:</strong> {{ event.credits }} ({{ event.credits_for }})</p>
+                    <p><strong>Created On:</strong> {{ event.created_at.strftime('%B %d, %Y') }}</p>
+                </div>
+                <div class="col-md-6">
+                    <h5>Description</h5>
+                    <p>{{ event.description }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">Registrations</h4>
+            <span class="badge bg-primary">{{ registrations|length }} Total</span>
+        </div>
+        <div class="card-body">
+            {% if registrations %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Student Name</th>
+                                <th>Register Number</th>
+                                <th>Email</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for registration in registrations %}
+                            <tr>
+                                <td>{{ registration.student.name }}</td>
+                                <td>{{ registration.student.reg_no }}</td>
+                                <td>{{ registration.student.email }}</td>
+                                <td>
+                                    <span class="badge bg-{{ 'info' if registration.status == 'Pending' else 'success' if registration.status == 'Accepted' else 'danger' }}">
+                                        {{ registration.status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if registration.status == 'Pending' %}
+                                        <a href="{{ url_for('update_registration', registration_id=registration.id, status='Accepted') }}" 
+                                           class="btn btn-sm btn-success">Accept</a>
+                                        <a href="{{ url_for('update_registration', registration_id=registration.id, status='Rejected') }}" 
+                                           class="btn btn-sm btn-danger">Reject</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="text-center py-4">
+                    <p class="text-muted">No registrations yet for this event.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -9,11 +9,12 @@ class Club(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     club_name = db.Column(db.String(100), unique=True, nullable=False)
     password = db.Column(db.String(100), nullable=False)
+    is_admin = db.Column(db.Boolean, default=False, nullable=False)
     
     events = db.relationship('Event', backref='club', lazy=True)
     
     def __repr__(self):
-        return f'<Club {self.club_name}>'
+        return f'<Club {self.club_name} (Admin: {self.is_admin})>'
 
 class Student(db.Model):
     __tablename__ = 'students'
@@ -34,6 +35,15 @@ class Student(db.Model):
     def __repr__(self):
         return f'<Student {self.name}>'
 
+class Venue(db.Model):
+    __tablename__ = 'venues'
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), unique=True, nullable=False)
+    capacity = db.Column(db.Integer, nullable=False, default=100)
+    
+    def __repr__(self):
+        return f'<Venue {self.name} (Capacity: {self.capacity})>'
+
 class Event(db.Model):
     __tablename__ = 'events'
     id = db.Column(db.Integer, primary_key=True)
@@ -41,12 +51,15 @@ class Event(db.Model):
     event_name = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, nullable=False)
     credits = db.Column(db.Integer, nullable=False)
+    credits_for = db.Column(db.String(200), nullable=False, default='General')
+    venue = db.Column(db.String(50), nullable=False)
+    status = db.Column(db.String(20), default='pending')  # pending, approved, rejected
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     
     registrations = db.relationship('Registration', backref='event', lazy=True)
     
     def __repr__(self):
-        return f'<Event {self.event_name}>'
+        return f'<Event {self.event_name} ({self.status})>'
 
 class Registration(db.Model):
     __tablename__ = 'registrations'

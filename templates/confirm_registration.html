@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm Event Registration - {{ event.event_name }}{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">Confirm Event Registration</h4>
+                </div>
+                <div class="card-body">
+                    <h5 class="card-title">{{ event.event_name }}</h5>
+                    <p class="card-text">{{ event.description }}</p>
+                    <ul class="list-group list-group-flush mb-4">
+                        <li class="list-group-item">
+                            <strong>Credits:</strong> {{ event.credits }} ({{ event.credits_for }})
+                        </li>
+                        <li class="list-group-item">
+                            <strong>Venue:</strong> {{ event.venue }}
+                        </li>
+                        <li class="list-group-item">
+                            <strong>Organizer:</strong> {{ event.club.club_name }}
+                        </li>
+                    </ul>
+                    
+                    <form method="POST" action="{{ url_for('register_event', event_id=event.id) }}">
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                            <a href="{{ url_for('student_dashboard') }}" class="btn btn-outline-secondary me-md-2">
+                                <i class="fas fa-times"></i> Cancel
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-check"></i> Confirm Registration
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

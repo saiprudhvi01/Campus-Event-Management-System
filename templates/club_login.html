@@ -15,11 +15,9 @@
                         <label for="club_name" class="form-label">Club Name</label>
                         <select class="form-select" id="club_name" name="club_name" required>
                             <option value="">Select your club</option>
-                            <option value="Club A">Club A</option>
-                            <option value="Club B">Club B</option>
-                            <option value="Club C">Club C</option>
-                            <option value="Club D">Club D</option>
-                            <option value="Club E">Club E</option>
+                            {% for club in clubs %}
+                            <option value="{{ club.club_name }}">{{ club.club_name }}</option>
+                            {% endfor %}
                         </select>
                     </div>
                     <div class="mb-3">

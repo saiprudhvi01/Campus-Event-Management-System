@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Pending Event Approvals</h2>
+        <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+    
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+    
+    <div class="row">
+        {% for event in pending_events %}
+        <div class="col-md-6 mb-4">
+            <div class="card h-100">
+                <div class="card-header bg-warning text-dark">
+                    <h5 class="mb-0">{{ event.event_name }}</h5>
+                    <small>Submitted by: {{ event.club.club_name }} | {{ event.created_at.strftime('%Y-%m-%d %H:%M') }}</small>
+                </div>
+                <div class="card-body">
+                    <p class="card-text">{{ event.description }}</p>
+                    <ul class="list-group list-group-flush mb-3">
+                        <li class="list-group-item"><strong>Credits:</strong> {{ event.credits }} ({{ event.credits_for }})</li>
+                        <li class="list-group-item"><strong>Venue:</strong> {{ event.venue }}</li>
+                        <li class="list-group-item"><strong>Status:</strong> 
+                            <span class="badge bg-warning text-dark">Pending Approval</span>
+                        </li>
+                    </ul>
+                    <div class="d-flex gap-2">
+                        <a href="{{ url_for('admin_event_action', event_id=event.id, action='approve') }}" 
+                           class="btn btn-success flex-grow-1">
+                            <i class="fas fa-check"></i> Approve
+                        </a>
+                        <a href="{{ url_for('admin_event_action', event_id=event.id, action='reject') }}" 
+                           class="btn btn-danger flex-grow-1">
+                            <i class="fas fa-times"></i> Reject
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="col-12">
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle me-2"></i>
+                No pending events for approval.
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

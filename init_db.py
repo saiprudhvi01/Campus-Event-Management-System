@@ -1,4 +1,4 @@
-from app import app, db, Club, Student, Event, Registration
+from app import app, db, Club, Student, Event, Registration, Venue
 from werkzeug.security import generate_password_hash
 
 def initialize_database():
@@ -6,6 +6,12 @@ def initialize_database():
         # Drop all tables and recreate them
         db.drop_all()
         db.create_all()
+        
+        # Create default venues
+        venues = ['Venue A', 'Venue B', 'Venue C', 'Venue D']
+        for venue_name in venues:
+            venue = Venue(name=venue_name)
+            db.session.add(venue)
         
         # Create initial clubs
         clubs = ['Club A', 'Club B', 'Club C', 'Club D', 'Club E']
@@ -29,6 +35,16 @@ def initialize_database():
             student.set_password('password123')
             db.session.add(student)
         
+        # Create admin user
+        admin = Student(
+            name='Admin',
+            reg_no='ADMIN001',
+            email='admin@campus.edu',
+            is_admin=True
+        )
+        admin.set_password('admin123')
+        db.session.add(admin)
+        
         db.session.commit()
         
         # Create sample events
@@ -40,7 +56,10 @@ def initialize_database():
                 club_id=club_a.id,
                 event_name='Tech Workshop',
                 description='Learn the latest technologies and programming frameworks',
-                credits=5
+                credits=5,
+                credits_for='CSE Department',
+                venue='Venue A',
+                status='approved'
             )
             db.session.add(event1)
         

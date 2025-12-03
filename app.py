@@ -1,30 +1,63 @@
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
-from models import db, Club, Student, Event, Registration
+from flask import Flask, render_template, request, redirect, url_for, flash, session, render_template_string
+from models import db, Club, Student, Event, Registration, Venue
 from werkzeug.security import generate_password_hash, check_password_hash
+from functools import wraps
 from datetime import datetime
 import re
 import os
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = 'your-secret-key-here'
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
+import os
+# Get the absolute path to the instance directory
+instance_path = os.path.abspath('instance')
+# Create the instance directory if it doesn't exist
+os.makedirs(instance_path, exist_ok=True)
+# Set the database URI with absolute path
+app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{os.path.join(instance_path, "database.db")}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.secret_key = 'your-secret-key-here'  # Change this to a secure secret key
 
 db.init_app(app)
 
-def init_database():
-    with app.app_context():
-        db.create_all()
-        
-        # Create initial clubs if they don't exist
-        clubs = ['Club A', 'Club B', 'Club C', 'Club D', 'Club E']
-        for club_name in clubs:
-            existing_club = Club.query.filter_by(club_name=club_name).first()
-            if not existing_club:
-                club = Club(club_name=club_name, password='1234')
-                db.session.add(club)
-        
-        db.session.commit()
+# Create database tables and initial data
+with app.app_context():
+    # Create tables
+    db.create_all()
+    
+    # Add default venues if they don't exist
+    venues = ['Venue A', 'Venue B', 'Venue C', 'Venue D']
+    for venue_name in venues:
+        if not Venue.query.filter_by(name=venue_name).first():
+            venue = Venue(name=venue_name, capacity=100)  # Default capacity of 100
+            db.session.add(venue)
+    
+    # Create initial clubs if they don't exist
+    clubs = ['Club A', 'Club B', 'Club C', 'Club D', 'Club E']
+    for club_name in clubs:
+        existing_club = Club.query.filter_by(club_name=club_name).first()
+        if not existing_club:
+            club = Club(club_name=club_name, password='1234')
+            db.session.add(club)
+    
+    # Create admin user if it doesn't exist
+    admin_club = Club.query.filter_by(club_name='admin').first()
+    if not admin_club:
+        admin = Club(club_name='admin', password='admin123', is_admin=True)
+        db.session.add(admin)
+    
+    # Commit all changes
+    db.session.commit()
+
+# Admin required decorator
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_type' not in session or session.get('user_type') != 'admin':
+            flash('Admin access required', 'error')
+            return redirect(url_for('admin_login'))
+        return f(*args, **kwargs)
+    return decorated_function
 
 @app.route('/')
 def index():
@@ -47,7 +80,9 @@ def club_login():
         else:
             flash('Invalid club name or password', 'error')
     
-    return render_template('club_login.html')
+    # Get all clubs from the database
+    clubs = Club.query.all()
+    return render_template('club_login.html', clubs=clubs)
 
 @app.route('/club_dashboard')
 def club_dashboard():
@@ -55,7 +90,8 @@ def club_dashboard():
         return redirect(url_for('club_login'))
     
     club = Club.query.get(session['club_id'])
-    events = Event.query.filter_by(club_id=session['club_id']).all()
+    # Show all events for the club, regardless of status
+    events = Event.query.filter_by(club_id=session['club_id']).order_by(Event.status, Event.created_at.desc()).all()
     
     # Get registrations for each event
     event_registrations = {}
@@ -63,7 +99,15 @@ def club_dashboard():
         registrations = Registration.query.filter_by(event_id=event.id).all()
         event_registrations[event.id] = registrations
     
-    return render_template('club_dashboard.html', club=club, events=events, event_registrations=event_registrations)
+    return render_template('club_dashboard.html', 
+                         club=club, 
+                         events=events, 
+                         event_registrations=event_registrations,
+                         status_class={
+                             'pending': 'warning',
+                             'approved': 'success',
+                             'rejected': 'danger'
+                         })
 
 @app.route('/create_event', methods=['GET', 'POST'])
 def create_event():
@@ -74,22 +118,48 @@ def create_event():
         event_name = request.form['event_name']
         description = request.form['description']
         credits = request.form['credits']
+        credits_for = request.form.get('credits_for', 'General')
+        venue = request.form['venue']
         
-        if not event_name or not description or not credits:
+        if not all([event_name, description, credits, venue]):
             flash('All fields are required!', 'error')
         else:
             event = Event(
                 club_id=session['club_id'],
                 event_name=event_name,
                 description=description,
-                credits=int(credits)
+                credits=int(credits),
+                credits_for=credits_for,
+                venue=venue,
+                status='pending'  # New events need admin approval
             )
             db.session.add(event)
             db.session.commit()
-            flash('Event created successfully!', 'success')
+            flash('Event created and pending admin approval', 'success')
             return redirect(url_for('club_dashboard'))
     
-    return render_template('create_event.html')
+    venues = Venue.query.all()
+    return render_template('create_event.html', venues=venues)
+
+@app.route('/event/<int:event_id>')
+def event_details(event_id):
+    if 'club_id' not in session or session.get('user_type') != 'club':
+        return redirect(url_for('club_login'))
+    
+    event = Event.query.get_or_404(event_id)
+    if event.club_id != session['club_id']:
+        flash('You do not have permission to view this event', 'error')
+        return redirect(url_for('club_dashboard'))
+    
+    registrations = Registration.query.filter_by(event_id=event_id).all()
+    return render_template('event_details.html', 
+                         event=event, 
+                         registrations=registrations,
+                         status_class={
+                             'pending': 'warning',
+                             'approved': 'success',
+                             'rejected': 'danger'
+                         })
 
 @app.route('/update_registration/<int:registration_id>/<string:status>')
 def update_registration(registration_id, status):
@@ -159,7 +229,8 @@ def student_dashboard():
         return redirect(url_for('student_login'))
     
     student = Student.query.get(session['student_id'])
-    events = Event.query.all()
+    # Only show approved events to students
+    events = Event.query.filter_by(status='approved').all()
     
     # Get student's registrations
     student_registrations = {}
@@ -177,20 +248,29 @@ def register_event(event_id):
     student_id = session['student_id']
     
     # Check if already registered
-    existing_registration = Registration.query.filter_by(student_id=student_id, event_id=event_id).first()
+    existing_registration = Registration.query.filter_by(
+        student_id=student_id, 
+        event_id=event_id
+    ).first()
+    
     if existing_registration:
-        flash('You have already registered for this event!', 'error')
+        flash('You are already registered for this event', 'info')
         return redirect(url_for('student_dashboard'))
     
     if request.method == 'POST':
-        registration = Registration(student_id=student_id, event_id=event_id, status='Pending')
+        # Create new registration
+        registration = Registration(
+            student_id=student_id,
+            event_id=event_id,
+            status='Pending'
+        )
         db.session.add(registration)
         db.session.commit()
-        flash('Event registration submitted successfully!', 'success')
+        flash('Successfully registered for the event!', 'success')
         return redirect(url_for('student_dashboard'))
     
-    return render_template('register_event.html', event=event)
-
+    # If GET request, show confirmation page
+    return render_template('confirm_registration.html', event=event)
 # Admin Routes
 @app.route('/admin_login', methods=['GET', 'POST'])
 def admin_login():
@@ -260,6 +340,52 @@ def delete_club(club_id):
     
     flash('Club deleted successfully!', 'success')
     return redirect(url_for('admin_dashboard'))
+
+# New routes for event management and admin approval
+@app.route('/events')
+def events():
+    # Only show approved events to regular users
+    approved_events = Event.query.filter_by(status='approved').all()
+    return render_template('events.html', events=approved_events)
+
+@app.route('/admin/events')
+@admin_required
+def admin_events():
+    pending_events = Event.query.filter_by(status='pending').order_by(Event.created_at.desc()).all()
+    return render_template('admin/events.html', pending_events=pending_events)
+
+@app.route('/admin/event/<int:event_id>/<action>')
+@admin_required
+def admin_event_action(event_id, action):
+    event = Event.query.get_or_404(event_id)
+    if action == 'approve':
+        event.status = 'approved'
+        flash('Event approved successfully', 'success')
+    elif action == 'reject':
+        event.status = 'rejected'
+        flash('Event rejected', 'info')
+    db.session.commit()
+    return redirect(url_for('admin_events'))
+
+@app.route('/admin/venues')
+@admin_required
+def admin_venues():
+    venues = Venue.query.all()
+    return render_template('admin/venues.html', venues=venues)
+
+@app.route('/admin/venue/add', methods=['POST'])
+@admin_required
+def add_venue():
+    name = request.form.get('name')
+    if name:
+        if not Venue.query.filter_by(name=name).first():
+            venue = Venue(name=name)
+            db.session.add(venue)
+            db.session.commit()
+            flash('Venue added successfully', 'success')
+        else:
+            flash('Venue already exists', 'error')
+    return redirect(url_for('admin_venues'))
 
 # Logout
 @app.route('/logout')
@@ -348,9 +474,9 @@ def get_clubs_information():
         return "Sorry, I couldn't retrieve club information right now."
 
 def get_all_events():
-    """Get information about all events"""
+    """Get information about all approved events"""
     try:
-        events = Event.query.all()
+        events = Event.query.filter_by(status='approved').all()
         if not events:
             return "No events are currently available."
         
@@ -367,9 +493,9 @@ def get_all_events():
         return "Sorry, I couldn't retrieve event information right now."
 
 def get_events_by_credits(credits):
-    """Get events filtered by credit value"""
+    """Get approved events filtered by credit value"""
     try:
-        events = Event.query.filter_by(credits=credits).all()
+        events = Event.query.filter_by(credits=credits, status='approved').all()
         if not events:
             return f"No events found that offer {credits} credits."
         
@@ -385,13 +511,13 @@ def get_events_by_credits(credits):
         return f"Sorry, I couldn't search for events with {credits} credits."
 
 def get_events_by_club(club_name):
-    """Get events conducted by a specific club"""
+    """Get approved events conducted by a specific club"""
     try:
-        club = Club.query.filter_by(club_name=club_name).first()
+        club = Club.query.filter(Club.club_name.ilike(f'%{club_name}%')).first()
         if not club:
-            return f"Club '{club_name}' not found."
-        
-        events = Event.query.filter_by(club_id=club.id).all()
+            return f"No club found with name containing '{club_name}'"
+            
+        events = Event.query.filter_by(club_id=club.id, status='approved').all()
         if not events:
             return f"{club_name} hasn't created any events yet."
         
@@ -464,6 +590,4 @@ def get_fallback_response():
     return random.choice(responses)
 
 if __name__ == '__main__':
-    init_database()
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=True)
+    app.run(debug=True)
